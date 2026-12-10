@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.env
+*.py[cod]
+data/raw/*
+data/clean/*
+!data/raw/.gitkeep
+!data/clean/.gitkeep
+artifacts/
+mlruns/
+.ipynb_checkpoints/
+
+# Local MLflow database
+mlflow.db
+*.db
