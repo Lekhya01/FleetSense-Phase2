@@ -1,9 +1,11 @@
 from dataclasses import dataclass
+
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import RandomForestRegressor, HistGradientBoostingRegressor
+from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import make_pipeline
+
 
 @dataclass
 class Candidate:

@@ -1,5 +1,7 @@
 import pandas as pd
+
 from fleet.features import build_features
+
 
 def test_rolling_feature_is_shifted_no_current_target_leakage():
     rows = []

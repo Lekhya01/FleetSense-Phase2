@@ -1,5 +1,7 @@
 import pandas as pd
+
 from fleet.events import add_event_flags
+
 
 def test_event_flag_matches_calendar():
     frame = pd.DataFrame({"zone_id": [132, 132],

@@ -1,15 +1,14 @@
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import joblib
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 
-from fleet.config import MODEL_DIR, EVENT_CALENDAR, HORIZON_HOURS, DATA_DIR
-from fleet.events import load_event_calendar, add_event_flags
+from fleet.config import DATA_DIR, EVENT_CALENDAR, HORIZON_HOURS, MODEL_DIR
+from fleet.events import add_event_flags, load_event_calendar
 from fleet.features import feature_columns
-
 
 app = FastAPI(
     title="FleetSense Forecast API",
@@ -60,7 +59,7 @@ def forecast(
     zone = zone.sort_values("timestamp")
 
     start_ts = pd.Timestamp(
-        start or datetime.now(timezone.utc)
+        start or datetime.now(UTC)
     )
 
     if start_ts.tzinfo is None:

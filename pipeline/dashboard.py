@@ -1,7 +1,9 @@
 
-import streamlit as st
-import pandas as pd
+
 from pathlib import Path
+
+import pandas as pd
+import streamlit as st
 
 # --------------------------------------------------
 # PAGE CONFIGURATION
@@ -10,7 +12,7 @@ from pathlib import Path
 st.set_page_config(
     page_title="FleetSense Demand Forecast",
     page_icon="🚍",
-    layout="wide"
+    layout="wide",
 )
 
 # --------------------------------------------------
@@ -55,7 +57,7 @@ try:
         "timestamp",
         "predicted_demand",
         "known_event",
-        "event_names"
+        "event_names",
     ]
 
     missing_columns = [
@@ -78,7 +80,12 @@ try:
         subset=["zone_id", "timestamp", "predicted_demand"]
     )
 
-except Exception as error:
+except (
+    OSError,
+    UnicodeDecodeError,
+    ValueError,
+    pd.errors.ParserError,
+) as error:
     st.error(f"Unable to load forecast data: {error}")
     st.stop()
 
@@ -96,16 +103,14 @@ zones = sorted(df["zone_id"].unique())
 
 selected_zone = st.sidebar.selectbox(
     "Select Zone",
-    zones
+    zones,
 )
-
 
 # --------------------------------------------------
 # FILTER SELECTED ZONE
 # --------------------------------------------------
 
 filtered = df[df["zone_id"] == selected_zone].copy()
-
 filtered = filtered.sort_values("timestamp")
 
 # --------------------------------------------------
@@ -121,25 +126,10 @@ minimum_demand = filtered["predicted_demand"].min()
 maximum_demand = filtered["predicted_demand"].max()
 total_records = len(filtered)
 
-col1.metric(
-    "Average Demand",
-    f"{average_demand:.2f}"
-)
-
-col2.metric(
-    "Minimum Demand",
-    f"{minimum_demand:.2f}"
-)
-
-col3.metric(
-    "Maximum Demand",
-    f"{maximum_demand:.2f}"
-)
-
-col4.metric(
-    "Forecast Hours",
-    total_records
-)
+col1.metric("Average Demand", f"{average_demand:.2f}")
+col2.metric("Minimum Demand", f"{minimum_demand:.2f}")
+col3.metric("Maximum Demand", f"{maximum_demand:.2f}")
+col4.metric("Forecast Hours", total_records)
 
 st.divider()
 
@@ -149,18 +139,14 @@ st.divider()
 
 st.subheader("📈 Hourly Demand Forecast")
 
-chart_data = filtered.set_index("timestamp")[
-    ["predicted_demand"]
-]
+chart_data = filtered.set_index("timestamp")[["predicted_demand"]]
 
 st.line_chart(
     chart_data,
     x_label="Timestamp",
     y_label="Predicted Demand",
-    color="#2196F3"
+    color="#2196F3",
 )
-
-# --------------------------------------------------
 
 # --------------------------------------------------
 # ALL ZONES COMPARISON
@@ -171,7 +157,7 @@ st.subheader("📉 Compare Demand Across All Zones")
 comparison = df.pivot(
     index="timestamp",
     columns="zone_id",
-    values="predicted_demand"
+    values="predicted_demand",
 )
 
 comparison.columns = [
@@ -183,16 +169,20 @@ comparison = comparison.sort_index()
 st.line_chart(
     comparison,
     x_label="Timestamp",
-    y_label="Predicted Demand"
+    y_label="Predicted Demand",
 )
+
 st.divider()
+
+# --------------------------------------------------
+# SCHEDULED EVENTS
+# --------------------------------------------------
 
 st.subheader("🎫 Scheduled Events")
 
 events = filtered[filtered["known_event"]]
 
 if not events.empty:
-
     st.success(
         f"{events['timestamp'].dt.date.nunique()} event date(s) "
         "identified in this zone's forecast."
@@ -201,9 +191,8 @@ if not events.empty:
     st.dataframe(
         events[["timestamp", "event_names"]],
         width="stretch",
-        hide_index=True
+        hide_index=True,
     )
-
 else:
     st.info(
         "No scheduled events identified for this zone "
@@ -221,18 +210,18 @@ st.subheader("📋 Detailed Forecast Records")
 st.dataframe(
     filtered,
     width="stretch",
-    hide_index=True
+    hide_index=True,
 )
 
 # --------------------------------------------------
-# DOWNLOAD FORECAST
+# DOWNLOAD SELECTED ZONE FORECAST
 # --------------------------------------------------
 
 st.download_button(
     label="⬇️ Download Selected Zone Forecast",
     data=filtered.to_csv(index=False),
     file_name=f"zone_{selected_zone}_forecast.csv",
-    mime="text/csv"
+    mime="text/csv",
 )
 
 # --------------------------------------------------
@@ -243,7 +232,7 @@ st.download_button(
     label="⬇️ Download All Zones Forecast",
     data=df.to_csv(index=False),
     file_name="all_zones_forecast.csv",
-    mime="text/csv"
+    mime="text/csv",
 )
 
 # --------------------------------------------------

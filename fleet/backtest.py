@@ -1,8 +1,10 @@
 import numpy as np
 import pandas as pd
 from sklearn.metrics import mean_absolute_error, mean_squared_error
+
 from fleet.features import build_features, feature_columns
 from fleet.models import candidate_models, seasonal_naive
+
 
 def score(y_true, y_pred) -> dict:
     y_true = np.asarray(y_true, dtype=float)

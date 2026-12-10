@@ -1,8 +1,11 @@
-from pathlib import Path
 import argparse
+from pathlib import Path
+
 import duckdb
 import pandas as pd
-from fleet.config import RAW_DIR, DATA_DIR
+
+from fleet.config import DATA_DIR, RAW_DIR
+
 
 def load_demo() -> pd.DataFrame:
     path = DATA_DIR / "demo" / "hourly_demand_demo.csv"
