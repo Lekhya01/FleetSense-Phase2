@@ -104,3 +104,11 @@ FleetSense_Phase2/
 - Every candidate is compared with seasonal-naive.
 - Results are segmented by event/non-event day, zone group, and hour band.
 - Synthetic demo results are not client-performance claims.
+
+## Run the Streamlit Dashboard
+
+Run locally with: `python -m streamlit run pipeline/dashboard.py`
+
+Live dashboard: https://lekhya01-fleetsense-phase2-pipelinedashboard-xdkb4f.streamlit.app/
+
+Note: The dashboard uses synthetic demo data.
