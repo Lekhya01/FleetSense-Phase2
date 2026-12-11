@@ -4,59 +4,256 @@
 **Project period:** 7 Dec 2026 – 7 Jan 2027  
 **Client scenario:** Bluecrest Arena Transit, Brooklyn, NY
 
-FleetSense Phase 2 is a starter implementation for hourly demand forecasting by zone for the next seven days. It includes event-calendar features, a seasonal-naive baseline, two candidate model families, rolling-origin backtesting, optional MLflow tracking, and a FastAPI prediction service.
+FleetSense Phase 2 is a seven-day hourly demand forecasting system that predicts shuttle demand by zone. It includes event-calendar features, a seasonal-naive baseline, two machine-learning models, rolling-origin backtesting, MLflow experiment tracking, a FastAPI prediction service, API monitoring, and prediction-quality reporting.
 
-> **Important data note:** The brief identifies NYC TLC monthly Parquet trip records but does not specify the team's exact historical data window. Set `DATA_START` and `DATA_END` in `.env`/environment variables after confirming the team's selected months in Team Workspace. The included CSV files are clearly marked as small synthetic demo data and are only for local smoke tests.
+> **Important data note:** The included CSV files contain synthetic demo data for development and testing. They are not real NYC TLC observations or actual Bluecrest shuttle passenger counts. Configure the real historical data window before making operational performance claims.
 
 ## Business question
 
-For Bluecrest Arena Transit: **How accurately can we forecast hourly shuttle demand by zone over the next seven days, and how does forecast error differ between known event days and ordinary days, so operations can plan vehicles and drivers before demand spikes?**
+For Bluecrest Arena Transit:
 
-Every forecast row carries `known_event` and `event_names`, sourced from the dated event calendar. The backtest reports event-day and non-event-day metrics separately.
+**How accurately can we forecast hourly shuttle demand by zone over the next seven days, and how does forecast error differ between known event days and ordinary days, so operations can plan vehicles and drivers before demand spikes?**
+
+Every forecast row includes `known_event` and `event_names`, sourced from the event calendar.
+
+## Technology stack
+
+- **Language:** Python
+- **Data processing:** Pandas, NumPy
+- **Machine learning:** Scikit-learn
+- **Forecasting API:** FastAPI
+- **Dashboard:** Streamlit
+- **Experiment tracking and tracing:** MLflow
+- **Testing:** Pytest
+- **Code quality:** Ruff
+- **Data storage:** DuckDB
+- **Automation:** GitHub Actions, Prefect
+- **Visualization:** Matplotlib, Plotly
 
 ## Quick start
 
 ```bash
 python -m venv .venv
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-# macOS/Linux: source .venv/bin/activate
+
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+
+# macOS/Linux
+source .venv/bin/activate
+
 pip install -r requirements.txt
+```
+
+Copy the environment template:
+
+```bash
+# Windows PowerShell
+Copy-Item .env.example .env
+
+# macOS/Linux
 cp .env.example .env
-make test
-make demo
 ```
 
-If `make` is unavailable, run the commands shown in the Makefile manually.
-
-## Run the API
+Run tests and lint:
 
 ```bash
-uvicorn service.main:app --reload
+python -m pytest -v
+python -m ruff check .
 ```
 
-Open `http://127.0.0.1:8000/docs` for interactive OpenAPI documentation.
+Run the synthetic demo:
 
-Example:
 ```bash
-curl "http://127.0.0.1:8000/forecast?zone_id=132"
+python -m pipeline.train --demo
 ```
 
-The demo service uses a trained local model when one is available; otherwise it returns a transparent seasonal-naive fallback so the API can be explored before real TLC data is configured.
+## Forecasting methodology
+
+The project uses historical hourly demand and calendar-based features to generate seven-day forecasts.
+
+### Feature engineering
+
+- Hour of day
+- Day of week and day of month
+- Month
+- Weekend indicator
+- Lag features: 1, 24, and 168 hours
+- Rolling averages: 24 and 168 hours
+- Known event indicators
+
+### Models evaluated
+
+1. Seasonal Naive baseline
+2. Random Forest Regressor
+3. HistGradientBoosting Regressor
+
+### Evaluation approach
+
+- Rolling-origin backtesting with three evaluation folds.
+- MAE, RMSE, and WAPE metrics.
+- Comparisons against the seasonal-naive baseline.
+- Evaluation by zone, hour band, and event segment.
+
+## Model evaluation results
+
+The following results are from the synthetic demo backtest, averaged across three folds.
+
+| Model | Average MAE | Average RMSE | Average WAPE |
+|---|---:|---:|---:|
+| Seasonal Naive | 1.9539 | 2.7192 | 0.1984 |
+| Random Forest | 1.9671 | 2.7086 | 0.1996 |
+| Hist Gradient Boosting | 2.0791 | 2.7982 | 0.2109 |
+
+**Observations:**
+- Seasonal Naive achieved the lowest average MAE and WAPE.
+- Random Forest achieved the lowest average RMSE.
+- The trained models did not outperform the baseline across all metrics.
+
+These results are preliminary synthetic-demo results, not production or client-performance measurements.
+
+## Run the FastAPI prediction service
+
+Start the API:
+
+```bash
+python -m uvicorn service.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+API documentation:
+
+http://127.0.0.1:8000/docs
+
+Health endpoint:
+
+http://127.0.0.1:8000/health
+
+Example forecast:
+
+http://127.0.0.1:8000/forecast?zone_id=132
+
+The forecast endpoint returns 168 hourly predictions for the selected zone. It uses the trained local model when available and otherwise uses the seasonal-naive fallback.
+
+## API monitoring
+
+The FastAPI service includes request monitoring through an in-memory metrics endpoint.
+
+Open:
+
+http://127.0.0.1:8000/metrics
+
+The endpoint reports:
+
+- Total API requests
+- Failed API requests
+- Average request latency in milliseconds
+- Maximum request latency in milliseconds
+
+The `/metrics` endpoint is excluded from its own request counters. Metrics are held in memory and reset when the API restarts.
+
+## MLflow experiment tracking and tracing
+
+FleetSense uses MLflow to track model experiments, API traces, and prediction-quality evaluation results.
+
+Start the MLflow UI in a separate terminal:
+
+```bash
+python -m mlflow ui --host 127.0.0.1 --port 5000
+```
+
+Open:
+
+http://127.0.0.1:5000
+
+Experiment name:
+
+`FleetSense-Phase2`
+
+### MLflow capabilities implemented
+
+**1. Experiment tracking**
+- Logs model evaluation metrics.
+- Records model parameters and available artifacts.
+- Tracks the backtest results.
+
+**2. API tracing**
+- Captures forecast API executions.
+- Records request and response information.
+- Supports inspection of local forecast traces.
+
+**3. Prediction-quality monitoring**
+
+Run:
+
+```bash
+python -m pipeline.monitor_quality
+```
+
+This script:
+- Reads `reports/demo_backtest.csv`.
+- Calculates average MAE, RMSE, and WAPE across evaluation folds.
+- Identifies the best model by average MAE.
+- Generates `reports/prediction_quality_monitor.csv`.
+- Logs evaluation metrics and report artifacts to MLflow.
+
+Three model evaluation runs are created:
+
+- `quality_monitor_hist_gradient_boosting`
+- `quality_monitor_random_forest`
+- `quality_monitor_seasonal_naive`
+
+**Note:** MLflow traces and API metrics currently reflect local executions. This implementation is not a persistent production-monitoring deployment.
+
+## Automated testing and code quality
+
+Run the complete test suite:
+
+```bash
+python -m pytest -v
+```
+
+Run Ruff:
+
+```bash
+python -m ruff check .
+```
+
+Latest validation:
+- 8 automated tests passed.
+- Full-project Ruff check passed.
+- MLflow quality evaluation logged successfully for all three models.
+
+The test run may display dependency deprecation warnings; these did not prevent the tests from passing.
+
+## Streamlit dashboard
+
+Run locally:
+
+```bash
+python -m streamlit run pipeline/dashboard.py
+```
+
+Live dashboard:
+
+https://lekhya01-fleetsense-phase2-pipelinedashboard-xdkb4f.streamlit.app/
+
+**Note:** The dashboard currently uses committed synthetic demo reports, not live API responses.
 
 ## Project structure
 
 ```text
 FleetSense_Phase2/
 ├── data/
-│   ├── demo/hourly_demand_demo.csv
-│   ├── events/event_calendar.csv
-│   └── raw/                 # real Parquet data; ignored by Git
+│   ├── demo/
+│   │   └── hourly_demand_demo.csv
+│   ├── events/
+│   │   └── event_calendar.csv
+│   └── raw/                     # Real Parquet data; ignored by Git
 ├── docs/
 │   ├── phase2_one_page_summary.md
 │   ├── design_document.md
 │   ├── api_contract.md
 │   └── model_card.md
-├── fleet/                   # reusable forecasting package
+├── fleet/
 │   ├── config.py
 │   ├── data.py
 │   ├── events.py
@@ -65,50 +262,69 @@ FleetSense_Phase2/
 │   ├── backtest.py
 │   └── tracking.py
 ├── pipeline/
-│   └── train.py
+│   ├── train.py
+│   ├── monitor_quality.py
+│   └── dashboard.py
 ├── service/
 │   └── main.py
 ├── tests/
-├── notebooks/               # exploration only; keep outputs cleared
+│   ├── test_api.py
+│   └── test_features.py
+├── reports/
+│   ├── demo_backtest.csv
+│   └── prediction_quality_monitor.csv
+├── notebooks/
 ├── Makefile
 ├── Dockerfile
 ├── requirements.txt
-└── .github/workflows/ci.yml
+└── .github/
+    └── workflows/
+        └── ci.yml
 ```
 
 ## Real data setup
 
 1. Download the required NYC TLC monthly Yellow Taxi Parquet files and zone lookup from the NYC TLC Trip Record Data source.
-2. Put Parquet files under `data/raw/` (do not commit them).
-3. Confirm the exact start/end months with the team and record them in `DATA_START` and `DATA_END`.
-4. Implement/confirm the pickup-to-zone mapping appropriate to the team's shuttle-demand proxy. TLC taxi pickup counts are a proxy, not direct Bluecrest shuttle passenger counts.
-5. Run `make ingest`, then `make train` and `make backtest`.
+2. Place the Parquet files under `data/raw/`. Do not commit large raw data files.
+3. Confirm the historical start and end months with the team.
+4. Configure `DATA_START` and `DATA_END` in the environment.
+5. Confirm the pickup-to-zone mapping used as a shuttle-demand proxy.
+6. Run ingestion, training, and backtesting after the real-data configuration is complete.
+
+TLC taxi pickup counts are only a proxy for shuttle demand, not direct Bluecrest shuttle passenger counts.
 
 ## Main commands
 
 | Command | Purpose |
 |---|---|
-| `make test` | Run pytest |
-| `make lint` | Run Ruff |
-| `make demo` | Run a local synthetic-data training/backtest smoke test |
-| `make train` | Train candidate models on configured data |
-| `make backtest` | Rolling-origin evaluation |
-| `make api` | Start FastAPI |
-| `make ingest` | Build hourly zone demand from configured Parquet files |
+| `python -m pytest -v` | Run automated tests |
+| `python -m ruff check .` | Check code quality |
+| `python -m pipeline.train --demo` | Run synthetic demo backtesting |
+| `python -m pipeline.monitor_quality` | Generate prediction-quality report and log to MLflow |
+| `python -m uvicorn service.main:app --reload` | Start FastAPI |
+| `python -m streamlit run pipeline/dashboard.py` | Start dashboard |
+| `python -m mlflow ui --host 127.0.0.1 --port 5000` | Start MLflow UI |
 
-## Honest evaluation rules
+Other project commands are available through the Makefile.
 
-- Features at forecast origin use only information available at that time.
-- The event calendar is joined by forecast timestamp/date; event flags are known only for events already published in the calendar.
-- Backtesting uses chronological rolling-origin folds, never random train/test splitting.
-- Every candidate is compared with seasonal-naive.
-- Results are segmented by event/non-event day, zone group, and hour band.
-- Synthetic demo results are not client-performance claims.
+## Honest evaluation principles
 
-## Run the Streamlit Dashboard
+- Use chronological rolling-origin evaluation rather than random train/test splitting.
+- Use only information available at each forecast origin.
+- Compare candidate models against the seasonal-naive baseline.
+- Report event and non-event performance separately when the evaluation data supports it.
+- Clearly distinguish synthetic demo results from real-world performance.
+- Treat local API metrics and traces as development monitoring, not production service-level guarantees.
 
-Run locally with: `python -m streamlit run pipeline/dashboard.py`
+## GitHub repository
 
-Live dashboard: https://lekhya01-fleetsense-phase2-pipelinedashboard-xdkb4f.streamlit.app/
+https://github.com/Lekhya01/FleetSense-Phase2
 
-Note: The dashboard uses synthetic demo data.
+## Future improvements
+
+- Validate models using the confirmed real historical dataset.
+- Improve model performance relative to the seasonal-naive baseline.
+- Add persistent API monitoring and alerting.
+- Expand prediction-quality checks and automated regression thresholds.
+- Improve event-day evaluation using representative event observations.
+- Deploy the API and dashboard with production-ready configuration.
