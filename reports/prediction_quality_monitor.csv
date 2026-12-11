@@ -1,4 +1,4 @@
-model,folds_evaluated,average_mae,average_rmse,average_wape,best_by_mae,evaluation_type,status
-hist_gradient_boosting,3,2.0791,2.7982,0.2109,False,synthetic_demo_backtest,evaluated
-random_forest,3,1.9671,2.7086,0.1996,False,synthetic_demo_backtest,evaluated
-seasonal_naive,3,1.9539,2.7192,0.1984,True,synthetic_demo_backtest,evaluated
+model,folds_evaluated,average_mae,average_rmse,average_wape,rank_by_mae,rank_by_rmse,rank_by_wape,best_by_mae,best_by_rmse,best_by_wape,recommended_model,mae_change_vs_baseline_pct,rmse_change_vs_baseline_pct,wape_change_vs_baseline_pct,baseline_comparison,evaluation_type,status
+hist_gradient_boosting,3,2.0791,2.7982,0.2109,3,3,3,False,False,False,False,6.4068,2.9043,6.3456,compared_with_seasonal_naive,synthetic_demo_backtest,evaluated
+random_forest,3,1.9671,2.7086,0.1996,2,1,2,False,True,False,False,0.6764,-0.3918,0.6155,compared_with_seasonal_naive,synthetic_demo_backtest,evaluated
+seasonal_naive,3,1.9539,2.7192,0.1984,1,2,1,True,False,True,True,0.0,0.0,0.0,compared_with_seasonal_naive,synthetic_demo_backtest,evaluated
