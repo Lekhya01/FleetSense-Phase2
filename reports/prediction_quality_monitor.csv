@@ -1,0 +1,4 @@
+model,folds_evaluated,average_mae,average_rmse,average_wape,best_by_mae,evaluation_type,status
+hist_gradient_boosting,3,2.0791,2.7982,0.2109,False,synthetic_demo_backtest,evaluated
+random_forest,3,1.9671,2.7086,0.1996,False,synthetic_demo_backtest,evaluated
+seasonal_naive,3,1.9539,2.7192,0.1984,True,synthetic_demo_backtest,evaluated
