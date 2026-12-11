@@ -1,0 +1,5 @@
+zone_id,reference_rows,current_rows,reference_mean_demand,current_mean_demand,psi,drift_status,evaluation_type
+132,672,168,11.106,10.298,0.0857,low,synthetic_demo_data
+138,672,168,12.378,11.571,0.1408,moderate,synthetic_demo_data
+140,672,168,9.107,8.143,0.0978,low,synthetic_demo_data
+141,672,168,10.225,9.512,0.1256,moderate,synthetic_demo_data
