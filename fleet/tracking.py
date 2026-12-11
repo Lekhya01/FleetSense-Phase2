@@ -1,11 +1,15 @@
 
+import math
+from pathlib import Path
+
+
 def log_run(
     model_name: str,
     params: dict,
     metrics: dict,
     artifacts: list[str] | None = None,
 ):
-    """Log to MLflow if configured; training remains usable without a tracking server."""
+    """Log model parameters, evaluation metrics and artifacts to MLflow."""
 
     try:
         import mlflow
@@ -14,19 +18,33 @@ def log_run(
         return
 
     try:
-        with mlflow.start_run(run_name=model_name):
-            mlflow.log_params(params)
+        mlflow.set_experiment("FleetSense-Phase2")
 
-            mlflow.log_metrics(
-                {
-                    key: float(value)
-                    for key, value in metrics.items()
-                    if value is not None
-                }
-            )
+        with mlflow.start_run(run_name=model_name):
+            mlflow.log_params({
+                key: str(value)
+                for key, value in params.items()
+                if value is not None
+            })
+
+            valid_metrics = {
+                key: float(value)
+                for key, value in metrics.items()
+                if value is not None and math.isfinite(float(value))
+            }
+
+            if valid_metrics:
+                mlflow.log_metrics(valid_metrics)
 
             for artifact in artifacts or []:
-                mlflow.log_artifact(artifact)
+                artifact_path = Path(artifact)
 
-    except (OSError, RuntimeError, ValueError) as exc:
+                if artifact_path.exists():
+                    mlflow.log_artifact(str(artifact_path))
+                else:
+                    print(f"Artifact not found: {artifact}")
+
+            print(f"MLflow run logged: {model_name}")
+
+    except (OSError, RuntimeError, ValueError, ImportError) as exc:
         print(f"MLflow logging skipped: {exc}")
