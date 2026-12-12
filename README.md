@@ -1,10 +1,11 @@
+
 # FleetSense Phase 2 — Forecasting Models and Prediction Service
 
 **Release:** v2.0.0  
 **Project period:** 7 Dec 2026 – 7 Jan 2027  
 **Client scenario:** Bluecrest Arena Transit, Brooklyn, NY
 
-FleetSense Phase 2 is a seven-day hourly demand forecasting system that predicts shuttle demand by zone. It includes event-calendar features, a seasonal-naive baseline, two machine-learning models, rolling-origin backtesting, MLflow experiment tracking, a FastAPI prediction service, API monitoring, and prediction-quality reporting.
+FleetSense Phase 2 is a seven-day hourly demand forecasting system that predicts shuttle demand by zone. It includes event-calendar features, a seasonal-naive baseline, two machine-learning models, rolling-origin backtesting, MLflow experiment tracking, a FastAPI prediction service, API monitoring, prediction-quality reporting, and PSI-based demand drift detection.
 
 > **Important data note:** The included CSV files contain synthetic demo data for development and testing. They are not real NYC TLC observations or actual Bluecrest shuttle passenger counts. Configure the real historical data window before making operational performance claims.
 
@@ -105,6 +106,7 @@ The following results are from the synthetic demo backtest, averaged across thre
 | Hist Gradient Boosting | 2.0791 | 2.7982 | 0.2109 |
 
 **Observations:**
+
 - Seasonal Naive achieved the lowest average MAE and WAPE.
 - Random Forest achieved the lowest average RMSE.
 - The trained models did not outperform the baseline across all metrics.
@@ -171,11 +173,13 @@ Experiment name:
 ### MLflow capabilities implemented
 
 **1. Experiment tracking**
+
 - Logs model evaluation metrics.
 - Records model parameters and available artifacts.
 - Tracks the backtest results.
 
 **2. API tracing**
+
 - Captures forecast API executions.
 - Records request and response information.
 - Supports inspection of local forecast traces.
@@ -189,19 +193,68 @@ python -m pipeline.monitor_quality
 ```
 
 This script:
+
 - Reads `reports/demo_backtest.csv`.
 - Calculates average MAE, RMSE, and WAPE across evaluation folds.
 - Identifies the best model by average MAE.
+- Compares candidate models against the Seasonal Naive baseline.
 - Generates `reports/prediction_quality_monitor.csv`.
 - Logs evaluation metrics and report artifacts to MLflow.
 
-Three model evaluation runs are created:
-
-- `quality_monitor_hist_gradient_boosting`
-- `quality_monitor_random_forest`
-- `quality_monitor_seasonal_naive`
+The model comparison identifies the best model separately for MAE, RMSE, and WAPE.
 
 **Note:** MLflow traces and API metrics currently reflect local executions. This implementation is not a persistent production-monitoring deployment.
+
+## Demand drift monitoring
+
+FleetSense includes PSI (Population Stability Index)-based demand drift detection to compare historical reference demand distributions with recent demand distributions.
+
+Run the drift monitor:
+
+```bash
+python -m pipeline.drift_monitor
+```
+
+The script:
+
+- Reads the synthetic hourly demand dataset.
+- Splits demand data chronologically into reference and current periods.
+- Calculates PSI separately for each zone.
+- Classifies drift as low, moderate, or high.
+- Generates `reports/demand_drift_report.csv`.
+- Logs drift-monitoring metrics and report artifacts to MLflow.
+
+### PSI drift thresholds
+
+| PSI value | Drift classification |
+|---|---|
+| Below 0.10 | Low |
+| 0.10 to below 0.20 | Moderate |
+| 0.20 or above | High |
+
+### Demo results
+
+The latest synthetic demo evaluation produced:
+
+| Zone | PSI | Drift status |
+|---|---:|---|
+| 132 | 0.0857 | Low |
+| 138 | 0.1408 | Moderate |
+| 140 | 0.0978 | Low |
+| 141 | 0.1256 | Moderate |
+
+**Drift summary:**
+
+- Zones evaluated: 4
+- Low drift: 2
+- Moderate drift: 2
+- High drift: 0
+
+The generated report is saved at:
+
+`reports/demand_drift_report.csv`
+
+**Important:** These results use synthetic demo data and demonstrate the monitoring implementation. They do not establish real-world production drift or model degradation.
 
 ## Automated testing and code quality
 
@@ -217,10 +270,14 @@ Run Ruff:
 python -m ruff check .
 ```
 
-Latest validation:
-- 8 automated tests passed.
+### Latest validation
+
+- 15 automated tests passed.
 - Full-project Ruff check passed.
 - MLflow quality evaluation logged successfully for all three models.
+- PSI-based demand drift monitoring executed successfully for all four zones.
+- Drift report generated at `reports/demand_drift_report.csv`.
+- Drift-monitoring unit tests passed (7 tests).
 
 The test run may display dependency deprecation warnings; these did not prevent the tests from passing.
 
@@ -264,15 +321,18 @@ FleetSense_Phase2/
 ├── pipeline/
 │   ├── train.py
 │   ├── monitor_quality.py
+│   ├── drift_monitor.py
 │   └── dashboard.py
 ├── service/
 │   └── main.py
 ├── tests/
 │   ├── test_api.py
-│   └── test_features.py
+│   ├── test_features.py
+│   └── test_drift_monitor.py
 ├── reports/
 │   ├── demo_backtest.csv
-│   └── prediction_quality_monitor.csv
+│   ├── prediction_quality_monitor.csv
+│   └── demand_drift_report.csv
 ├── notebooks/
 ├── Makefile
 ├── Dockerfile
@@ -301,6 +361,7 @@ TLC taxi pickup counts are only a proxy for shuttle demand, not direct Bluecrest
 | `python -m ruff check .` | Check code quality |
 | `python -m pipeline.train --demo` | Run synthetic demo backtesting |
 | `python -m pipeline.monitor_quality` | Generate prediction-quality report and log to MLflow |
+| `python -m pipeline.drift_monitor` | Run PSI-based demand drift detection |
 | `python -m uvicorn service.main:app --reload` | Start FastAPI |
 | `python -m streamlit run pipeline/dashboard.py` | Start dashboard |
 | `python -m mlflow ui --host 127.0.0.1 --port 5000` | Start MLflow UI |
@@ -315,6 +376,7 @@ Other project commands are available through the Makefile.
 - Report event and non-event performance separately when the evaluation data supports it.
 - Clearly distinguish synthetic demo results from real-world performance.
 - Treat local API metrics and traces as development monitoring, not production service-level guarantees.
+- Treat PSI-based distribution changes as drift indicators, not automatic proof of model performance degradation.
 
 ## GitHub repository
 
@@ -328,3 +390,4 @@ https://github.com/Lekhya01/FleetSense-Phase2
 - Expand prediction-quality checks and automated regression thresholds.
 - Improve event-day evaluation using representative event observations.
 - Deploy the API and dashboard with production-ready configuration.
+- Integrate forecasting, prediction-quality monitoring, and drift detection into an automated pipeline.
