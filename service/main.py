@@ -7,6 +7,7 @@ import joblib
 import mlflow
 import numpy as np
 import pandas as pd
+import requests
 from fastapi import FastAPI, HTTPException, Query, Request
 
 from fleet.config import DATA_DIR, EVENT_CALENDAR, HORIZON_HOURS, MODEL_DIR
@@ -25,7 +26,35 @@ MLFLOW_EXPERIMENT_NAME = os.getenv(
 )
 
 mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
-mlflow.set_experiment(MLFLOW_EXPERIMENT_NAME)
+
+# Disable tracing in GitHub Actions unless explicitly configured otherwise.
+MLFLOW_TRACING_ENABLED = (
+    os.getenv("GITHUB_ACTIONS", "").lower() != "true"
+    and os.getenv("MLFLOW_TRACING_ENABLED", "true").lower() == "true"
+)
+
+
+def configure_mlflow():
+    """Configure MLflow lazily without blocking API startup."""
+    if not MLFLOW_TRACING_ENABLED:
+        return False
+
+    try:
+        mlflow.set_experiment(MLFLOW_EXPERIMENT_NAME)
+        return True
+    except (
+        mlflow.exceptions.MlflowException,
+        requests.exceptions.RequestException,
+    ):
+        return False
+
+
+def forecast_trace(func):
+    """Enable forecast tracing outside GitHub Actions."""
+    if MLFLOW_TRACING_ENABLED:
+        return mlflow.trace(name="fleet_forecast")(func)
+
+    return func
 
 
 # FastAPI application
@@ -47,7 +76,7 @@ api_metrics = {
 
 @app.middleware("http")
 async def monitor_api_requests(request: Request, call_next):
-    # Do not include the metrics endpoint in its own measurements.
+    """Track API request counts, failures, and response latency."""
     if request.url.path == "/metrics":
         return await call_next(request)
 
@@ -58,7 +87,6 @@ async def monitor_api_requests(request: Request, call_next):
         response = await call_next(request)
         status_code = response.status_code
         return response
-
     finally:
         latency_ms = (time.perf_counter() - start_time) * 1000
 
@@ -68,7 +96,6 @@ async def monitor_api_requests(request: Request, call_next):
             api_metrics["failed_requests"] += 1
 
         api_metrics["total_latency_ms"] += latency_ms
-
         api_metrics["max_latency_ms"] = max(
             api_metrics["max_latency_ms"],
             latency_ms,
@@ -77,6 +104,7 @@ async def monitor_api_requests(request: Request, call_next):
 
 @app.get("/metrics")
 def get_metrics():
+    """Return API request and latency metrics."""
     total = api_metrics["total_requests"]
 
     average_latency = (
@@ -89,14 +117,12 @@ def get_metrics():
         "total_requests": total,
         "failed_requests": api_metrics["failed_requests"],
         "average_latency_ms": round(average_latency, 2),
-        "max_latency_ms": round(
-            api_metrics["max_latency_ms"],
-            2,
-        ),
+        "max_latency_ms": round(api_metrics["max_latency_ms"], 2),
     }
 
 
 def _load_history():
+    """Load clean demand history or fall back to demo data."""
     clean = DATA_DIR / "clean" / "hourly_demand.csv"
     demo = DATA_DIR / "demo" / "hourly_demand_demo.csv"
 
@@ -113,6 +139,7 @@ def _load_history():
 
 @app.get("/health")
 def health():
+    """Return API health status."""
     return {
         "status": "ok",
         "version": "2.0.0",
@@ -120,13 +147,15 @@ def health():
 
 
 @app.get("/forecast")
-@mlflow.trace(name="fleet_forecast")
+@forecast_trace
 def forecast(
     zone_id: int = Query(..., gt=0),
     start: datetime | None = None,
 ):
-    history = _load_history()
+    """Generate a recursive 168-hour demand forecast."""
+    configure_mlflow()
 
+    history = _load_history()
     zone = history[history.zone_id == zone_id].copy()
 
     if zone.empty:
@@ -139,12 +168,9 @@ def forecast(
         zone["timestamp"],
         utc=True,
     )
-
     zone = zone.sort_values("timestamp")
 
-    start_ts = pd.Timestamp(
-        start or datetime.now(UTC)
-    )
+    start_ts = pd.Timestamp(start or datetime.now(UTC))
 
     if start_ts.tzinfo is None:
         start_ts = start_ts.tz_localize("UTC")
@@ -161,13 +187,15 @@ def forecast(
     model = joblib.load(model_path) if model_path.exists() else None
 
     # Generate future timestamps and event flags.
-    future = pd.DataFrame({
-        "zone_id": zone_id,
-        "timestamp": [
-            start_ts + pd.Timedelta(hours=i)
-            for i in range(HORIZON_HOURS)
-        ],
-    })
+    future = pd.DataFrame(
+        {
+            "zone_id": zone_id,
+            "timestamp": [
+                start_ts + pd.Timedelta(hours=i)
+                for i in range(HORIZON_HOURS)
+            ],
+        }
+    )
 
     future = add_event_flags(future, calendar)
 
@@ -216,15 +244,9 @@ def forecast(
             if t < ts
         ]
 
-        rolling24 = float(
-            np.mean(previous_values[-24:])
-        )
+        rolling24 = float(np.mean(previous_values[-24:]))
+        rolling168 = float(np.mean(previous_values[-168:]))
 
-        rolling168 = float(
-            np.mean(previous_values[-168:])
-        )
-
-        # Event flag.
         known_event = event_flags.get(ts, 0)
 
         feature_row = {
@@ -253,11 +275,13 @@ def forecast(
 
         prediction = max(0.0, prediction)
 
-        rows.append({
-            "zone_id": zone_id,
-            "timestamp": ts,
-            "demand": prediction,
-        })
+        rows.append(
+            {
+                "zone_id": zone_id,
+                "timestamp": ts,
+                "demand": prediction,
+            }
+        )
 
         # Use prediction for the next forecast hour.
         history_values[ts] = prediction
@@ -266,7 +290,6 @@ def forecast(
         model_name = "hist_gradient_boosting"
 
     result = pd.DataFrame(rows)
-
     result = add_event_flags(result, calendar)
 
     forecasts = [
